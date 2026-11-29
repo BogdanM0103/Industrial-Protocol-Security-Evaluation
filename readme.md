@@ -78,6 +78,31 @@ Two extensions:
 - This is exactly the attack the HMAC defense has to defeat: once the message carries a keyed fingerprint, the PLC recomputes it, the tampered bytes don't match, and the write bounces.
 
 
+## Replay attack — implemented (replay_attack.py)
+
+Unlike the MITM, the replay attacker never reads, understands, or builds a message. It records one genuine frame and re-sends those exact bytes later. The PLC accepts the recording because the plaintext protocol has no sense of time or novelty: `plc_server.py` applies every WRITE unconditionally and remembers nothing, so a captured frame stays valid forever. (Analogy: recording the radio code that opens a garage door, then replaying it.)
+
+Capture is a real sniff. The MITM proxy already sits in the path, so it saves the genuine pre-tamper WRITE frame to `captured_frame.bin` (`capture()` in `mitm_attack.py`). The replay script reads that 7-byte blob and sends it straight to the real PLC on a fresh connection — treating it as opaque, never decoding it to attack.
+
+```
+capture:  HMI ──▶ MITM proxy ──▶ PLC        proxy writes captured_frame.bin
+replay:   replay_attack.py ─────▶ PLC        resends the recorded bytes
+```
+
+Run order (four terminals — the first three are the capture half):
+
+```
+python plc_server.py 5021      # the real PLC
+python mitm_attack.py          # proxy on 5020 -> 5021, records captured_frame.bin
+python hmi_client.py           # operator WRITE reg1=100 -> captured
+python replay_attack.py 5021   # attacker replays the recording at the PLC
+```
+
+The script narrates the impact: it reads reg 1 (100), stages a safe state as if the operator closed the valve (reg 1 = 0), then replays the recording and reads reg 1 back as 100 — the valve reopened with no operator action. The PLC's ack even echoes the captured `transaction_id`, the tell-tale sign it is an old frame. (`captured_frame.bin` is git-ignored; it is a per-run artifact.)
+
+This is the attack the freshness defense has to defeat: with a nonce or timestamp inside the HMAC, the replayed frame carries a stale token, the PLC rejects it, and the replay bounces.
+
+
 <!-- 
           127.0.0.1:5020
    ┌──────────┐   TCP    ┌─────────────────────────────┐

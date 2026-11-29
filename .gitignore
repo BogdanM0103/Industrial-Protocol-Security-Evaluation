@@ -13,3 +13,6 @@ __pycache__/
 
 # graphify tool output (generated knowledge graph)
 graphify-out/
+
+# replay-attack capture artifact (recorded by mitm_attack.py)
+captured_frame.bin

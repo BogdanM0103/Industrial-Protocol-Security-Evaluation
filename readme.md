@@ -48,6 +48,36 @@ Two defenses, each killing one weakness:
 So the secured message = [the command] + [freshness token] + [HMAC over all of it]. MITM edits → HMAC fails. Replay → freshness fails. Both attacks now bounce off.
 
 
+## MITM attack — implemented (mitm_attack.py)
+
+The proxy sits on the path between HMI and PLC. To the HMI it looks like the PLC (the HMI connects to it); to the PLC it looks like the HMI (it opens its own connection to the real PLC). Every 7-byte frame passes through it, so it can read it (confidentiality fails) and rewrite it (integrity fails). The HMI and PLC never notice — the plaintext protocol has no fingerprint to check.
+
+```
+   ┌───────┐   :5020      ┌──────────────┐   :5021   ┌───────┐
+   │  HMI  │─────────────▶│  MITM proxy  │──────────▶│  PLC  │
+   │victim │◀─────────────│ tampers WRITE│◀──────────│       │
+   └───────┘              └──────────────┘           └───────┘
+```
+
+The attack: every WRITE is forced to `TAMPER_VALUE` on its way to the PLC. The operator sets the pump to 50%, the pump actually goes to 100%.
+
+Key detail — the victim HMI is never modified. The proxy binds the port the HMI already trusts (5020); the real PLC steps aside to 5021 via a new optional port argument on `plc_server.py` (`serve(port)`, default still 5020).
+
+Run order (three terminals):
+
+```
+python plc_server.py 5021      # the real PLC, moved aside
+python mitm_attack.py          # proxy: listen 5020, forward to 5021
+python hmi_client.py           # unchanged victim, still points at 5020
+```
+
+To see the tamper fire, set the HMI's WRITE value to something other than 100 (e.g. value=50). The proxy logs `WRITE reg 1: 50 -> 100 (tampered)`, and the HMI's READ-back comes back 100 — the forged command was accepted with no way to tell it wasn't really from the HMI (integrity + authentication fail).
+
+Two extensions:
+- `forge_reply()` is currently pass-through, so a READ-back exposes the attack (console shows 100, not 50). Rewrite it to echo the operator's intended value back and the console lies completely while the pump runs at 100%.
+- This is exactly the attack the HMAC defense has to defeat: once the message carries a keyed fingerprint, the PLC recomputes it, the tampered bytes don't match, and the write bounces.
+
+
 <!-- 
           127.0.0.1:5020
    ┌──────────┐   TCP    ┌─────────────────────────────┐

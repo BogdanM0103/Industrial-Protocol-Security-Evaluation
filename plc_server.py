@@ -1,4 +1,5 @@
 import socket
+import sys
 from protocol import Message, FunctionCode, HOST, PORT, SIZE, recv_exactly, decode_message, encode_message
 
 class PLCServer:
@@ -14,14 +15,14 @@ class PLCServer:
             case _:
                 raise ValueError(f"Unknown function code {msg.function_code}")
 
-def serve():
+def serve(port: int = PORT):
     plc = PLCServer()
 
     server = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
     server.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
-    server.bind((HOST, PORT))
+    server.bind((HOST, port))
     server.listen()
-    print(f"PLC listening on {HOST}:{PORT}")
+    print(f"PLC listening on {HOST}:{port}")
 
     try:
         while True:                       # serve one client, then loop back for the next
@@ -42,4 +43,5 @@ def serve():
         server.close()
 
 if __name__ == "__main__":
-    serve()
+    # optional port override, e.g. `python plc_server.py 5021` to sit behind the MITM proxy
+    serve(int(sys.argv[1]) if len(sys.argv) > 1 else PORT)

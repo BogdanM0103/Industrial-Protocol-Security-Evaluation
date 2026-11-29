@@ -22,11 +22,15 @@ def serve(port: int = PORT):
     server.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
     server.bind((HOST, port))
     server.listen()
+    server.settimeout(0.5)                # wake accept() periodically so Ctrl+C is honored on Windows
     print(f"PLC listening on {HOST}:{port}")
 
     try:
         while True:                       # serve one client, then loop back for the next
-            conn, addr = server.accept()
+            try:
+                conn, addr = server.accept()
+            except socket.timeout:        # no client yet; loop lets KeyboardInterrupt through
+                continue
             print(f"HMI connected from {addr}")
             with conn:                    # auto-closes this client's socket when done
                 while True:               # per-message loop for this client

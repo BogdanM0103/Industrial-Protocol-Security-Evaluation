@@ -85,11 +85,15 @@ def serve() -> None:
     proxy.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
     proxy.bind((LISTEN_HOST, LISTEN_PORT))
     proxy.listen()
+    proxy.settimeout(0.5)                 # wake accept() periodically so Ctrl+C is honored on Windows
     print(f"MITM proxy listening on {LISTEN_HOST}:{LISTEN_PORT}, forwarding to {TARGET_HOST}:{TARGET_PORT}")
 
     try:
         while True:
-            hmi_conn, addr = proxy.accept()
+            try:
+                hmi_conn, addr = proxy.accept()
+            except socket.timeout:        # no HMI yet; loop lets KeyboardInterrupt through
+                continue
             print(f"HMI connected from {addr} (thinks it's the PLC)")
             with hmi_conn:
                 relay(hmi_conn)
